@@ -1,0 +1,15 @@
+{
+  "name": "copilot-bridge-example-list-models",
+  "version": "1.0.0",
+  "private": true,
+  "description": "List available models from Copilot Bridge",
+  "scripts": {
+    "list-models": "ts-node index.ts",
+    "build": "tsc",
+    "run": "node dist/index.js"
+  },
+  "devDependencies": {
+    "ts-node": "^10.9.2",
+    "typescript": "^5.4.0"
+  }
+}
