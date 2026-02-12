@@ -15,7 +15,7 @@ Copilot Bridge lets you access your personal Copilot session locally through an 
 ## ✨ Key Features
 
 - Local HTTP server locked to `127.0.0.1`
-- OpenAI-style `/v1/chat/completions`, `/v1/models`, and `/health` endpoints
+- OpenAI-style `/v1/chat/completions`, `/v1/models`, `/v1/workspace`, and `/health` endpoints
 - SSE streaming for incremental responses
 - Real-time model discovery via VS Code Language Model API
 - Concurrency and rate limits to keep VS Code responsive

@@ -5,6 +5,7 @@ import { state } from '../state';
 import { isAuthorized } from './auth';
 import { handleHealthCheck } from './routes/health';
 import { handleModelsRequest } from './routes/models';
+import { handleWorkspaceRequest } from './routes/workspace';
 import { handleChatCompletion } from './routes/chat';
 import { writeErrorResponse, writeNotFound, writeRateLimit, writeTokenRequired, writeUnauthorized } from './utils';
 import { ensureOutput, verbose } from '../log';
@@ -65,6 +66,10 @@ export const startServer = async (): Promise<void> => {
 
   app.get('/v1/models', async (_req: IncomingMessage, res: ServerResponse) => {
     await handleModelsRequest(res);
+  });
+
+  app.get('/v1/workspace', async (_req: IncomingMessage, res: ServerResponse) => {
+    await handleWorkspaceRequest(res);
   });
 
   app.post('/v1/chat/completions', async (req: IncomingMessage, res: ServerResponse) => {
