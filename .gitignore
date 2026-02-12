@@ -63,6 +63,7 @@ examples/**/dist/
 # IDE / Editor
 # =============================================================================
 .vscode-test/
+.vscode/settings.json  # May contain bridge.token — never commit
 *.swp
 *.swo
 *~
