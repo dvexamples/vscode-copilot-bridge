@@ -1,0 +1,15 @@
+{
+  "name": "copilot-bridge-example-hi",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Test script: sends 'hi' to Copilot Bridge",
+  "scripts": {
+    "hi": "ts-node index.ts",
+    "build": "tsc",
+    "run": "node dist/index.js"
+  },
+  "devDependencies": {
+    "ts-node": "^10.9.2",
+    "typescript": "^5.4.0"
+  }
+}
