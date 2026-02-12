@@ -2,7 +2,7 @@
   "name": "copilot-bridge-example-list-models",
   "version": "1.0.0",
   "private": true,
-  "description": "List available models from Copilot Bridge",
+  "description": "List all available models from Copilot Bridge",
   "scripts": {
     "list-models": "ts-node index.ts",
     "build": "tsc",

@@ -1,6 +1,6 @@
 # List Models Example
 
-Calls `GET /v1/models` to list all available models from Copilot Bridge.
+Calls `GET /v1/models` and prints all available models from Copilot Bridge.
 
 ## Prerequisites
 
@@ -21,7 +21,12 @@ npm run list-models
 ```
 Available models (1):
 
-  - copilot (owned_by: copilot)
+  - copilot
 ```
 
-Or with multiple models, one per line.
+## Environment Variables
+
+| Variable | Description |
+|----------|-------------|
+| `BRIDGE_PORT` | Port from Copilot Bridge status |
+| `BRIDGE_TOKEN` | Bridge auth token |

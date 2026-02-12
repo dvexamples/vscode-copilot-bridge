@@ -1,0 +1,15 @@
+{
+  "name": "copilot-bridge-example-project-structure",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Example: custom tools with Copilot Bridge — list directory and build project structure report",
+  "scripts": {
+    "start": "ts-node index.ts",
+    "build": "tsc",
+    "run": "node dist/index.js"
+  },
+  "devDependencies": {
+    "ts-node": "^10.9.2",
+    "typescript": "^5.4.0"
+  }
+}
