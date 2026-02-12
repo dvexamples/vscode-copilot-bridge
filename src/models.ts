@@ -1,10 +1,22 @@
 import * as vscode from 'vscode';
+import { getBridgeConfig } from './config';
 import { state } from './state';
 import { updateStatus } from './status';
 import { verbose } from './log';
 
 // VS Code Language Model API (see selectChatModels docs in latest VS Code API reference)
 const hasLanguageModelAPI = (): boolean => typeof vscode.lm?.selectChatModels === 'function';
+
+/**
+ * Returns the effective model to use for a chat request.
+ * Priority: request model > bridge.defaultModel > undefined (first available Copilot).
+ * Use this single function to avoid duplicating model resolution logic.
+ */
+export const getEffectiveModelRequest = (requestedModel?: string): string | undefined => {
+  const fromRequest = requestedModel?.trim();
+  const fromConfig = getBridgeConfig().defaultModel;
+  return fromRequest || fromConfig || undefined;
+};
 
 export const selectChatModels = async (family?: string): Promise<vscode.LanguageModelChat[]> => {
   const selector: vscode.LanguageModelChatSelector | undefined = family ? { family } : undefined;

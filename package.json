@@ -80,6 +80,11 @@
           "type": "boolean",
           "default": false,
           "description": "Verbose logging to the 'Copilot Bridge' output channel."
+        },
+        "bridge.defaultModel": {
+          "type": "string",
+          "default": "",
+          "description": "Default model ID when the client does not specify one. Leave empty to use the first available Copilot model."
         }
       }
     }

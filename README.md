@@ -170,6 +170,7 @@ const stream = await model.sendRequest(
 | `bridge.historyWindow` | 3 | Retained conversation turns |
 | `bridge.maxConcurrent` | 1 | Max concurrent requests |
 | `bridge.verbose` | false | Enable verbose logging |
+| `bridge.defaultModel` | "" | Default model ID when the client omits `model`. Leave empty to use the first available Copilot model. |
 
 > ℹ️ The bridge always binds to `127.0.0.1` and cannot be exposed to other interfaces.
 

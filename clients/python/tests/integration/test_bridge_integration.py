@@ -9,20 +9,16 @@ Run with:
   BRIDGE_PORT=7567 BRIDGE_TOKEN=your-token pytest tests/integration/ -v
 """
 
-import os
-
 import pytest
 
-from copilot_bridge import (
-    CopilotBridgeClient,
-    UnauthorizedError,
-)
+from copilot_bridge import CopilotBridgeClient, UnauthorizedError
 
 
 @pytest.mark.integration
-def test_health_returns_ok(client):
+@pytest.mark.asyncio
+async def test_health_returns_ok(client):
     """Health endpoint returns 200 with expected structure."""
-    h = client.health()
+    h = await client.health()
     assert h.ok is True
     assert h.api  # e.g. "vscode.lm"
     assert h.status  # e.g. "operational"
@@ -31,51 +27,48 @@ def test_health_returns_ok(client):
 
 
 @pytest.mark.integration
-def test_health_no_auth_required(bridge_url):
+@pytest.mark.asyncio
+async def test_health_no_auth_required(bridge_url):
     """Health endpoint works without token."""
     c = CopilotBridgeClient(base_url=bridge_url, token=None)
-    h = c.health()
+    h = await c.health()
     assert h.ok is True
 
 
 @pytest.mark.integration
-def test_list_models_requires_auth(bridge_url):
+@pytest.mark.asyncio
+async def test_list_models_requires_auth(bridge_url):
     """Models endpoint requires auth."""
     c = CopilotBridgeClient(base_url=bridge_url, token="wrong-token")
     with pytest.raises(UnauthorizedError):
-        c.list_models()
+        await c.list_models()
 
 
 @pytest.mark.integration
-def test_list_models_returns_models(client):
+@pytest.mark.asyncio
+async def test_list_models_returns_models(client):
     """Models endpoint returns list of models."""
-    models = client.list_models()
+    models = await client.list_models()
     assert isinstance(models, list)
-    # At least one model when Copilot is available
     if len(models) > 0:
         assert hasattr(models[0], "id")
         assert models[0].id
 
 
 @pytest.mark.integration
-def test_get_workspace_returns_path(client):
-    """Workspace endpoint returns path or folders.
-    Requires bridge with /v1/workspace (reload extension after adding this endpoint).
-    """
-    try:
-        ws = client.get_workspace()
-    except Exception as e:
-        if "404" in str(e):
-            pytest.skip("/v1/workspace not yet deployed; rebuild and reload extension")
-        raise
+@pytest.mark.asyncio
+async def test_get_workspace_returns_path(client):
+    """Workspace endpoint returns path or folders. Fails if /v1/workspace returns 404."""
+    ws = await client.get_workspace()
     assert ws is not None
     assert ws.path is not None or len(ws.folders) >= 0
 
 
 @pytest.mark.integration
-def test_chat_completion(client):
+@pytest.mark.asyncio
+async def test_chat_completion(client):
     """Chat completion returns response."""
-    result = client.chat(
+    result = await client.chat(
         messages=[{"role": "user", "content": "Reply with exactly: ok"}],
         stream=False,
     )
@@ -87,21 +80,23 @@ def test_chat_completion(client):
 
 
 @pytest.mark.integration
-def test_chat_streaming(client):
+@pytest.mark.asyncio
+async def test_chat_streaming(client):
     """Chat streaming yields chunks."""
-    chunks = list(
-        client.chat(
-            messages=[{"role": "user", "content": "Say hi in one word."}],
-            stream=True,
-        )
+    stream = await client.chat(
+        messages=[{"role": "user", "content": "Say hi in one word."}],
+        stream=True,
     )
+    chunks = []
+    async for chunk in stream:
+        chunks.append(chunk)
     assert isinstance(chunks, list)
-    # Expect at least one chunk (excluding [DONE])
     assert len(chunks) >= 0
 
 
 @pytest.mark.integration
-def test_chat_with_tools(client):
+@pytest.mark.asyncio
+async def test_chat_with_tools(client):
     """Chat with tool definitions (tool calling capability)."""
     tools = [
         {
@@ -113,7 +108,7 @@ def test_chat_with_tools(client):
             },
         }
     ]
-    result = client.chat(
+    result = await client.chat(
         messages=[{"role": "user", "content": "What is 2+2? (no tools needed)"}],
         stream=False,
         tools=tools,
@@ -122,5 +117,43 @@ def test_chat_with_tools(client):
     assert result is not None
     assert result.choices
     choice = result.choices[0]
-    # Model may return message or tool_calls; we verify the request succeeds
     assert choice.message is not None or choice.finish_reason == "tool_calls"
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_chat_with_tool_loop(client):
+    """chat_with_tool_loop runs tool-call loop until final response."""
+    tools = [
+        {
+            "type": "function",
+            "function": {
+                "name": "add",
+                "description": "Add two numbers.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "a": {"type": "number"},
+                        "b": {"type": "number"},
+                    },
+                    "required": ["a", "b"],
+                },
+            },
+        }
+    ]
+
+    def execute_tool(name: str, arguments: str) -> str:
+        import json
+        args = json.loads(arguments or "{}")
+        if name == "add":
+            return str(args.get("a", 0) + args.get("b", 0))
+        return "0"
+
+    final = await client.chat_with_tool_loop(
+        messages=[{"role": "user", "content": "What is 3 + 5? Use the add tool."}],
+        tools=tools,
+        execute_tool=execute_tool,
+        max_turns=5,
+    )
+    assert final is not None
+    assert len(final) > 0

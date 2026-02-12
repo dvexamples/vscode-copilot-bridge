@@ -9,11 +9,14 @@ Exposes Copilot Bridge extension capabilities:
 - Health checks
 - Authentication (bearer token)
 - Rate limiting (retry with Retry-After on 429)
+
+All methods are async and use httpx.AsyncClient.
 """
 
+import asyncio
 import json
-import time
-from typing import Any, Iterator, Optional
+from collections.abc import AsyncIterator, Callable
+from typing import Any, Optional
 
 import httpx
 
@@ -51,9 +54,10 @@ class RateLimitError(BridgeError):
 
 class CopilotBridgeClient:
     """
-    Client for the Copilot Bridge HTTP API.
+    Async client for the Copilot Bridge HTTP API.
 
     Requires the bridge to be enabled in VS Code and a valid bearer token.
+    All methods are coroutines and must be awaited.
     """
 
     def __init__(
@@ -112,7 +116,7 @@ class CopilotBridgeClient:
             body=body,
         )
 
-    def health(self) -> HealthResponse:
+    async def health(self) -> HealthResponse:
         """
         Check bridge health and availability.
 
@@ -121,8 +125,8 @@ class CopilotBridgeClient:
         Returns:
             HealthResponse with status, copilot availability, features.
         """
-        with httpx.Client(timeout=self.timeout) as client:
-            resp = client.get(f"{self.base_url}/health", headers=self._headers())
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.get(f"{self.base_url}/health", headers=self._headers())
         self._raise_for_status(resp)
         data = resp.json()
         return HealthResponse(
@@ -138,7 +142,7 @@ class CopilotBridgeClient:
             model_attempted=data.get("model_attempted"),
         )
 
-    def list_models(self) -> list[ModelInfo]:
+    async def list_models(self) -> list[ModelInfo]:
         """
         List available models.
 
@@ -147,8 +151,8 @@ class CopilotBridgeClient:
         Returns:
             List of ModelInfo objects.
         """
-        with httpx.Client(timeout=self.timeout) as client:
-            resp = client.get(
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.get(
                 f"{self.base_url}/v1/models",
                 headers=self._headers(),
             )
@@ -169,7 +173,7 @@ class CopilotBridgeClient:
             )
         return models
 
-    def get_workspace(self) -> WorkspaceResponse:
+    async def get_workspace(self) -> WorkspaceResponse:
         """
         Get workspace path(s) of the folder(s) open in VS Code.
 
@@ -178,8 +182,8 @@ class CopilotBridgeClient:
         Returns:
             WorkspaceResponse with path and folders list.
         """
-        with httpx.Client(timeout=self.timeout) as client:
-            resp = client.get(
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.get(
                 f"{self.base_url}/v1/workspace",
                 headers=self._headers(),
             )
@@ -194,7 +198,7 @@ class CopilotBridgeClient:
             folders=folders,
         )
 
-    def chat(
+    async def chat(
         self,
         messages: list[dict[str, Any]],
         model: Optional[str] = None,
@@ -203,7 +207,7 @@ class CopilotBridgeClient:
         tool_choice: Optional[str | dict] = None,
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
-    ) -> ChatCompletionResponse | Iterator[ChatCompletionChunk]:
+    ) -> ChatCompletionResponse | AsyncIterator[ChatCompletionChunk]:
         """
         Create a chat completion.
 
@@ -219,7 +223,7 @@ class CopilotBridgeClient:
             max_tokens: Max tokens in response.
 
         Returns:
-            ChatCompletionResponse if stream=False, else iterator of chunks.
+            ChatCompletionResponse if stream=False, else async iterator of chunks.
         """
         payload: dict[str, Any] = {"messages": messages}
         if model:
@@ -237,37 +241,111 @@ class CopilotBridgeClient:
 
         if stream:
             return self._chat_stream(payload)
-        return self._chat_non_stream(payload)
+        return await self._chat_non_stream(payload)
 
-    def _chat_stream(self, payload: dict[str, Any]) -> Iterator[ChatCompletionChunk]:
+    async def chat_with_tool_loop(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict],
+        execute_tool: Callable[[str, str], str | Any],
+        *,
+        model: Optional[str] = None,
+        tool_choice: str | dict = "auto",
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+        max_turns: int = 10,
+    ) -> Optional[str]:
+        """
+        Run a chat completion loop that automatically executes tool calls
+        and feeds results back until the model returns a final text response.
+
+        Args:
+            messages: Initial chat messages.
+            tools: Tool definitions (OpenAI format).
+            execute_tool: Callable (name, arguments_json) -> result string.
+                Can be sync or async; async callables are awaited.
+            model: Optional model ID.
+            tool_choice: 'auto', 'none', or {type, function: {name}}.
+            temperature: Optional sampling temperature.
+            max_tokens: Optional max tokens.
+            max_turns: Max tool-call rounds before giving up (default 10).
+
+        Returns:
+            Final assistant text content, or None if max_turns reached.
+        """
+        for _ in range(max_turns):
+            result = await self.chat(
+                messages=messages,
+                model=model,
+                stream=False,
+                tools=tools,
+                tool_choice=tool_choice,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+            choice = result.choices[0]
+            assistant_msg = choice.message
+
+            msg_for_history: dict[str, Any] = {
+                "role": "assistant",
+                "content": assistant_msg.get("content") or None,
+                "tool_calls": assistant_msg.get("tool_calls"),
+            }
+
+            if choice.finish_reason in ("stop", "length"):
+                return assistant_msg.get("content") or None
+
+            if choice.finish_reason == "tool_calls":
+                messages.append(msg_for_history)
+                for tc in assistant_msg.get("tool_calls", []):
+                    fn_name = tc["function"]["name"]
+                    fn_args = tc["function"].get("arguments", "{}")
+                    result_val = execute_tool(fn_name, fn_args)
+                    if asyncio.iscoroutine(result_val):
+                        result_str = await result_val
+                    else:
+                        result_str = str(result_val)
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tc["id"],
+                        "content": result_str,
+                    })
+            else:
+                return assistant_msg.get("content") or None
+
+        return None
+
+    async def _chat_stream(
+        self, payload: dict[str, Any]
+    ) -> AsyncIterator[ChatCompletionChunk]:
         """Stream chat completion; keeps connection open while yielding."""
         for attempt in range(self.max_retries):
             try:
-                with httpx.Client(timeout=self.timeout) as http_client:
-                    with http_client.stream(
+                async with httpx.AsyncClient(timeout=self.timeout) as http_client:
+                    async with http_client.stream(
                         "POST",
                         f"{self.base_url}/v1/chat/completions",
                         headers=self._headers(),
                         json=payload,
                     ) as r:
                         self._raise_for_status(r)
-                        for chunk in self._stream_chat(r):
+                        async for chunk in self._stream_chat(r):
                             yield chunk
                 return
             except RateLimitError as e:
                 wait = e.retry_after or 1
                 if attempt < self.max_retries - 1:
-                    time.sleep(wait)
+                    await asyncio.sleep(wait)
                 else:
                     raise
         raise BridgeError("Unexpected: no response")
 
-    def _chat_non_stream(self, payload: dict[str, Any]) -> ChatCompletionResponse:
+    async def _chat_non_stream(self, payload: dict[str, Any]) -> ChatCompletionResponse:
         """Non-streaming chat completion."""
         for attempt in range(self.max_retries):
             try:
-                with httpx.Client(timeout=self.timeout) as http_client:
-                    resp = http_client.post(
+                async with httpx.AsyncClient(timeout=self.timeout) as http_client:
+                    resp = await http_client.post(
                         f"{self.base_url}/v1/chat/completions",
                         headers=self._headers(),
                         json=payload,
@@ -277,14 +355,16 @@ class CopilotBridgeClient:
             except RateLimitError as e:
                 wait = e.retry_after or 1
                 if attempt < self.max_retries - 1:
-                    time.sleep(wait)
+                    await asyncio.sleep(wait)
                 else:
                     raise
         raise BridgeError("Unexpected: no response")
 
-    def _stream_chat(self, response: httpx.Response) -> Iterator[ChatCompletionChunk]:
+    async def _stream_chat(
+        self, response: httpx.Response
+    ) -> AsyncIterator[ChatCompletionChunk]:
         """Parse SSE stream into ChatCompletionChunk objects."""
-        for line in response.iter_lines():
+        async for line in response.aiter_lines():
             if line.startswith("data: "):
                 data = line[6:].strip()
                 if data == "[DONE]":

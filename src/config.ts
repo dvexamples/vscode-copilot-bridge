@@ -10,6 +10,7 @@ export interface BridgeConfig {
   readonly historyWindow: number;
   readonly verbose: boolean;
   readonly maxConcurrent: number;
+  readonly defaultModel: string;
 }
 
 export const getBridgeConfig = (): BridgeConfig => {
@@ -22,6 +23,7 @@ export const getBridgeConfig = (): BridgeConfig => {
     historyWindow: cfg.get('historyWindow', 3),
     verbose: cfg.get('verbose', false),
     maxConcurrent: cfg.get('maxConcurrent', 1),
+    defaultModel: cfg.get('defaultModel', '').trim(),
   } satisfies BridgeConfig;
   return resolved;
 };

@@ -11,7 +11,7 @@ import {
 } from '../../messages';
 import { readJson, writeErrorResponse, writeJson } from '../utils';
 import { verbose } from '../../log';
-import { getModel, hasLMApi } from '../../models';
+import { getEffectiveModelRequest, getModel, hasLMApi } from '../../models';
 import { getBridgeConfig } from '../../config';
 import type {
   ChatCompletionContext,
@@ -38,7 +38,8 @@ export async function handleChatCompletion(req: IncomingMessage, res: ServerResp
       return;
     }
 
-    const model = await resolveModel(body.model, res);
+    const effectiveModel = getEffectiveModelRequest(body.model);
+    const model = await resolveModel(effectiveModel, res);
     if (!model) {
       return;
     }
@@ -51,7 +52,7 @@ export async function handleChatCompletion(req: IncomingMessage, res: ServerResp
       ? { tools: lmTools } 
       : {};
 
-    const modelName = selectResponseModelName(model, body.model);
+    const modelName = selectResponseModelName(model, effectiveModel);
     const chatContext = createChatCompletionContext(body, mergedTools.length > 0, modelName);
     verbose(`LM request via API model=${model.family || model.id || model.name || 'unknown'} tools=${lmTools.length}`);
 

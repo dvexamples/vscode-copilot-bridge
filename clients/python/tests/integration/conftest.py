@@ -29,5 +29,8 @@ def bridge_token():
 def client(bridge_url, bridge_token):
     """Client configured for integration tests."""
     if not bridge_token:
-        pytest.skip("BRIDGE_TOKEN not set; enable bridge in VS Code and set token")
+        pytest.fail(
+            "BRIDGE_TOKEN not set; enable bridge in VS Code, set bridge.token, "
+            "and run with BRIDGE_PORT and BRIDGE_TOKEN env vars"
+        )
     return CopilotBridgeClient(base_url=bridge_url, token=bridge_token, timeout=30.0)
